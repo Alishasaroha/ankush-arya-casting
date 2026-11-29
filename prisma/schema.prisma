@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TalentProfileStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum TalentLinkType {
+  PREVIOUS_WORK
+  PORTFOLIO
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  passwordHash    String
+  fullName        String?   @db.VarChar(100)
+  emailVerifiedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  roles                  UserRole[]
+  ownedProfile           TalentProfile?          @relation("ProfileOwner")
+  guardianProfiles       TalentProfile[]         @relation("PrimaryGuardian")
+  managerAccessReceived ManagerAccessGrant[]     @relation("ManagerAccessRecipient")
+  managerAccessGranted  ManagerAccessGrant[]     @relation("ManagerAccessIssuer")
+  managerAccessRevoked  ManagerAccessGrant[]     @relation("ManagerAccessRevoker")
+  sessions               Session[]
+  emailVerificationToken EmailVerificationToken?
+  passwordResetToken     PasswordResetToken?
+}
+
+model Role {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @unique
+
+  users UserRole[]
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model TalentProfile {
+  id          String    @id @default(uuid()) @db.Uuid
+  fullName    String
+  dateOfBirth DateTime?
+  guardianRelationship String?  @db.VarChar(80)
+  guardianConsentAt    DateTime?
+  heightCm    Int?
+  gender      String?
+  location    String?
+  bio         String?
+  status      TalentProfileStatus @default(ACTIVE)
+
+  languages         String[] @default([])
+  experienceYears   Int?
+  experienceSummary String?  @db.VarChar(2000)
+  instagramHandle   String?  @db.VarChar(31)
+  introVideoUrl     String?  @db.VarChar(2048)
+
+  ownerUserId           String? @unique @db.Uuid
+  primaryGuardianUserId String? @db.Uuid
+
+  ownerUser User? @relation("ProfileOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+
+  primaryGuardian User? @relation("PrimaryGuardian", fields: [primaryGuardianUserId], references: [id], onDelete: Restrict)
+
+  links              TalentProfileLink[]
+  photos             TalentProfilePhoto[]
+  managerAccessGrants ManagerAccessGrant[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TalentProfileLink {
+  id              String         @id @default(uuid()) @db.Uuid
+  talentProfileId String         @db.Uuid
+  type            TalentLinkType
+  title           String         @db.VarChar(120)
+  url             String         @db.VarChar(2048)
+  sortOrder       Int            @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  talentProfile TalentProfile @relation(fields: [talentProfileId], references: [id], onDelete: Cascade)
+
+  @@index([talentProfileId, type, sortOrder])
+}
+
+model TalentProfilePhoto {
+  id              String   @id @default(uuid()) @db.Uuid
+  talentProfileId String   @db.Uuid
+  url             String   @db.VarChar(2048)
+  fileId          String?  @unique @db.VarChar(64)
+  filePath        String?  @db.VarChar(2048)
+  altText         String?  @db.VarChar(200)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  talentProfile TalentProfile @relation(fields: [talentProfileId], references: [id], onDelete: Cascade)
+
+  @@index([talentProfileId, sortOrder])
+}
+
+model EmailVerificationToken {
+  id        String @id @default(uuid()) @db.Uuid
+  tokenHash String @unique @db.VarChar(64)
+  userId    String @unique @db.Uuid
+
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model Session {
+  id        String @id @default(uuid()) @db.Uuid
+  tokenHash String @unique @db.VarChar(64)
+  userId    String @db.Uuid
+
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+
+model ManagerAccessGrant {
+  id              String   @id @default(uuid()) @db.Uuid
+  talentProfileId String   @db.Uuid
+  managerUserId   String   @db.Uuid
+  grantedByUserId String   @db.Uuid
+  grantedAt       DateTime @default(now())
+  revokedAt       DateTime?
+  revokedByUserId String?  @db.Uuid
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  talentProfile TalentProfile @relation(fields: [talentProfileId], references: [id], onDelete: Cascade)
+  managerUser   User          @relation("ManagerAccessRecipient", fields: [managerUserId], references: [id], onDelete: Cascade)
+  grantedByUser User          @relation("ManagerAccessIssuer", fields: [grantedByUserId], references: [id], onDelete: Restrict)
+  revokedByUser User?           @relation("ManagerAccessRevoker", fields: [revokedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([talentProfileId, managerUserId, revokedAt])
+  @@unique([talentProfileId, managerUserId], where: { revokedAt: null }, map: "ManagerAccessGrant_one_active_per_manager_profile_key")
+  @@index([managerUserId, revokedAt])
+  @@index([talentProfileId, revokedAt])
+}
+
+
+model LoginAttempt {
+  emailHash       String   @id @db.VarChar(64)
+  attempts         Int      @default(0)
+  windowStartedAt DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([windowStartedAt])
+}
+
+
+model PasswordResetToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @db.VarChar(64)
+  userId    String   @unique @db.Uuid
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}

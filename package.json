@@ -3,6 +3,12 @@
   "private": true,
   "sideEffects": false,
   "type": "module",
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "argon2@0.45.1": true,
+    "esbuild@0.25.12": true,
+    "prisma@7.10.1": true
+  },
   "scripts": {
     "dev": "vite dev",
     "build": "prisma generate --config=prisma7.config.ts && vite build",
@@ -60,6 +66,7 @@
     "date-fns": "^4.1.0",
     "dotenv": "^18.0.9",
     "embla-carousel-react": "^8.6.0",
+    "h3-v2": "npm:h3@2.0.8",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.575.0",
     "nodemailer": "^10.3.1",
@@ -96,6 +103,9 @@
     "prisma": "^7.10.1",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.56.1",
-    "vite": "^8.0.16"
+    "vite": "^8.3.8"
+  },
+  "overrides": {
+    "effect": "3.22.1"
   }
 }
